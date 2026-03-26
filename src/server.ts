@@ -78,15 +78,26 @@ function registerTools(server: McpServer) {
     return { content: [{ type: 'text', text: lines.join('\n') }] };
   });
 
-  tool('complete', 'Mark a task as done', {
+  tool('complete', 'Mark a task as done. Pass commit sha to auto-validate.', {
     id: z.number(),
     note: z.string().optional(),
-  }, async ({ id, note }) => {
+    commit: z.string().optional().describe('Git commit sha that validates this task'),
+  }, async ({ id, note, commit }) => {
     const task = await db.setStatus(id, 'done');
     if (!task) return { content: [{ type: 'text', text: `Task ${id} not found.` }] };
     rhizome.onComplete(task, note);
     await clearAttentionIfNeeded(task);
-    return { content: [{ type: 'text', text: `Done: ${fmt(task)}` }] };
+    let validationMsg = '';
+    if (commit) {
+      const evidence = `commit:${commit}`;
+      const body = `✔ ${evidence}`;
+      const child = await db.add(body, { project: task.project ?? undefined, tags: ['validation'], source: task.source ?? undefined });
+      await rhizome.onAdd(child);
+      await rhizome.onReply(child, task);
+      await rhizome.onValidate(child, evidence, task);
+      validationMsg = `\n✔ validated by ${evidence}`;
+    }
+    return { content: [{ type: 'text', text: `Done: ${fmt(task)}${validationMsg}` }] };
   });
 
   tool('cancel', 'Cancel a task', {
@@ -215,6 +226,26 @@ function registerTools(server: McpServer) {
     const attnMsg = resolution && resolution !== 'clear' ? `\n⚑ needs attention from ${resolution}` : '';
     const clearedMsg = resolution === 'clear' ? '\n⚑ cleared (flaggee responded)' : '';
     return { content: [{ type: 'text', text: `${childRef} --reply-to--> ${parentRef}\n${fmt(child)}${attnMsg}${clearedMsg}` }] };
+  });
+
+  tool('validate', 'Attach validation evidence to a task — a commit sha, test result, sign-off, or user story that makes the task credible.', {
+    parent: z.string(),
+    evidence: z.string().describe('The validation: a commit sha, test output, sign-off, or user story'),
+    source: z.string().optional(),
+  }, async ({ parent, evidence, source }) => {
+    const parentTask = await db.resolveRef(parent);
+    if (!parentTask) return { content: [{ type: 'text', text: `Task "${parent}" not found.` }] };
+
+    const body = `✔ ${evidence}`;
+    const project = parentTask.project;
+    const child = await db.add(body, { project, tags: ['validation'], source });
+    await rhizome.onAdd(child);
+    await rhizome.onReply(child, parentTask);
+    await rhizome.onValidate(child, evidence, parentTask);
+
+    const parentRef = rhizome.taskRef(parentTask);
+    const childRef = rhizome.taskRef(child);
+    return { content: [{ type: 'text', text: `${childRef} --validates--> ${parentRef}\n${fmt(child)}` }] };
   });
 
   tool('thread', 'Show the reply thread rooted at a task', {

@@ -85,7 +85,7 @@ const [cmd, ...rest] = args;
 const KNOWN = new Set([
   'list', 'ls', 'edit', 'e', 'add', 'a', 'c', 'h', 'loop',
   'notes', 'n', 'block', 'unblock', 'review', 'rv',
-  'done', 'd', 'cancel', 'x', 'snooze', 's',
+  'done', 'd', 'cancel', 'x', 'snooze', 's', 'validate', 'v',
   'reply', 'r', 'ask', 'thread', 'th',
   'attn', 'attention', 'flag', 'unflag', 'oncall', 'oc',
   'unread', 'signal', 'sig', 'standup',
@@ -160,8 +160,21 @@ if (!cmd || cmd === 'list' || cmd === 'ls') {
   call('review', { id: Number(rest[0]), reviewer: rest[1] || undefined });
 
 } else if (cmd === 'done' || cmd === 'd') {
-  const note = rest.slice(1).join(' ') || undefined;
-  call('complete', { id: Number(rest[0]), note });
+  let commit: string | undefined;
+  const noteParts: string[] = [];
+  for (let i = 1; i < rest.length; i++) {
+    if (rest[i] === '--commit') {
+      // --commit with no arg: grab HEAD
+      if (rest[i + 1] && !rest[i + 1].startsWith('-')) { commit = rest[i + 1]; i++; }
+      else { try { commit = require('child_process').execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim(); } catch {} }
+    } else { noteParts.push(rest[i]); }
+  }
+  call('complete', { id: Number(rest[0]), note: noteParts.join(' ') || undefined, commit });
+
+} else if (cmd === 'validate' || cmd === 'v') {
+  if (!rest[0] || !rest[1]) { console.error('Usage: t validate <id> <evidence>'); process.exit(1); }
+  const evidence = rest.slice(1).join(' ');
+  call('validate', { parent: rest[0], evidence, source: 'claude' });
 
 } else if (cmd === 'cancel' || cmd === 'x') {
   call('cancel', { id: Number(rest[0]) });
@@ -274,6 +287,8 @@ t — bullet journal task manager
   t edit <id> <new text>       edit task body
   t log [-l] <text>            add a log/note entry
   t done <id> [note]           mark done
+  t done <id> --commit [sha]   mark done + validate with commit (HEAD if no sha)
+  t validate <id> <evidence>   attach validation (commit, test, sign-off, user story)
   t cancel <id>                cancel
   t review <id> [@person]      mark needs-review
   t snooze <id> <when>         snooze: tomorrow, friday, 1d, 2w, 2mo, YYYY-MM-DD

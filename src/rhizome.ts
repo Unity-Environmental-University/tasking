@@ -112,6 +112,12 @@ export async function onReply(childTask: Task, parentTask: Task) {
   await edge(childRef, 'reply-to', parentRef, { phase: 'fluid', notes: childTask.body, observer: obs });
 }
 
+export async function onValidate(task: Task, evidence: string, parentTask: Task) {
+  const ref = taskRef(parentTask);
+  const obs = observerFor(task.source);
+  await edge(ref, 'validated-by', evidence, { phase: 'fluid', notes: task.body, observer: obs });
+}
+
 export async function onAttention(task: Task, who: string) {
   const ref = taskRef(task);
   const obs = observerFor(task.source);

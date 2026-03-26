@@ -90,6 +90,8 @@ t <id> local|l           # scope to current repo
 t <id> global|g          # release to global
 t mv <id>                # toggle between local and global
 t done <id> [note]       # complete (optional closing note → rhizome salt edge)
+t done <id> --commit [sha]  # complete + validate with commit (HEAD if no sha)
+t validate <id> <evidence>  # attach validation: commit, test, sign-off, user story
 t review <id> [@person]  # mark needs-review, create Review: task for person
 t block <id> <id2>       # mark task as blocking another
 t unblock <id> <id2>     # remove blocking relationship
@@ -140,6 +142,7 @@ Every task lifecycle event writes an edge to `rhizome-alkahest`:
 | move | `task:N --scoped-to--> /path` | fluid |
 | block | `task:A --blocks--> task:B` | fluid |
 | flag/needs | `task:N --needs-attention-from--> @who` | fluid |
+| validate | `task:N --validated-by--> evidence` | fluid |
 | annotate | `task:N --annotated-by--> qwen` | fluid |
 | git commit (refs #N) | `task:N --has-commit--> commit:SHA` | fluid |
 | git commit (any) | `commit:SHA --in-repo--> repo-name` | fluid |
