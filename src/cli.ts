@@ -79,7 +79,10 @@ function resolveDate(str: string): string {
 }
 
 const args = process.argv.slice(2);
-const [cmd, ...rest] = args;
+// If first arg is a flag (--full, -d, etc.), treat as list command with flags
+const isLeadingFlag = args[0]?.startsWith('-');
+const cmd = isLeadingFlag ? undefined : args[0];
+const rest = isLeadingFlag ? args : args.slice(1);
 
 // ── Known commands (prevents bare-text fallthrough) ──────────────────────
 const KNOWN = new Set([
@@ -99,8 +102,21 @@ if (!cmd || cmd === 'list' || cmd === 'ls') {
   const f = parseFlags(rest);
   const detail = f.rest.includes('-d') || rest.includes('-d');
   const all = f.rest.includes('-a') || rest.includes('-a') || rest.includes('--all');
+  const showAll = f.rest.includes('--full') || rest.includes('--full');
   if (all) call('list_all', { project: gitRoot() || undefined });
-  else call('list', { project: gitRoot() || undefined, detail: detail || undefined });
+  else {
+    // Default: hide [c] and {claude} tasks. Use --full to see everything.
+    const origLog = console.log;
+    if (!showAll) {
+      console.log = (text: unknown) => {
+        if (typeof text === 'string') {
+          const filtered = text.split('\n').filter(line => !/\[c\]/.test(line) && !/\{claude\}/.test(line)).join('\n');
+          if (filtered.trim()) origLog(filtered);
+        } else origLog(text);
+      };
+    }
+    call('list', { project: gitRoot() || undefined, detail: detail || undefined }).finally(() => { console.log = origLog; });
+  }
 
 } else if (cmd === 'edit' || cmd === 'e') {
   const id = Number(rest[0]);
@@ -277,7 +293,8 @@ if (!cmd || cmd === 'list' || cmd === 'ls') {
   console.log(`
 t — bullet journal task manager
 
-  t                        list today's tasks (global + local repo)
+  t                        list today's tasks (hides [c] and {claude})
+  t --full                 list all tasks including claude-tagged
   t ls -a                  list ALL tasks including done/cancelled (history)
   t <text>                 add a global task (bare text shorthand)
 
