@@ -68,7 +68,7 @@ export async function logCall(tool: string, args: Record<string, unknown>, succe
 
 // Returns project path, 'global' for explicit @global, or null for no match
 export async function resolveBodyProject(body: string): Promise<string | null> {
-  const match = body.match(/@([a-z0-9_-]+)/i);
+  const match = body.match(/(?:^|\s)@([a-z0-9_-]+)(?=\s|$|[.,!?;:](?:\s|$))/i);
   if (!match) return null;
   const name = match[1].toLowerCase();
   // Skip people names

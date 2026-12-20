@@ -48,6 +48,12 @@ function parseFlags(arr: string[]): Flags {
   return flags;
 }
 
+function requireGitRoot(): string {
+  const project = gitRoot();
+  if (!project) { console.error('Run this command inside the target Git repository.'); process.exit(1); }
+  return project;
+}
+
 function resolveDate(str: string): string {
   if (!str) return str;
   const rel = str.match(/^(\d+)(h|min|m|mo|d|w)$/);
@@ -128,7 +134,7 @@ if (!cmd || cmd === 'list' || cmd === 'ls') {
   const f = parseFlags(rest);
   call('add', {
     body: f.rest.join(' '),
-    project: f.local ? (gitRoot() || undefined) : undefined,
+    project: f.global ? null : f.local ? requireGitRoot() : undefined,
     tags: f.claude ? ['c'] : [],
     needs: f.needs || undefined,
     priority: f.priority || undefined,
@@ -139,7 +145,7 @@ if (!cmd || cmd === 'list' || cmd === 'ls') {
   const root = gitRoot();
   call('add', {
     body: f.rest.join(' '),
-    project: f.global ? undefined : (root || undefined),
+    project: f.global ? null : (root || undefined),
     tags: ['c'],
     needs: f.needs || undefined,
     priority: f.priority || undefined,
@@ -151,7 +157,7 @@ if (!cmd || cmd === 'list' || cmd === 'ls') {
   const root = gitRoot();
   call('add', {
     body: f.rest.join(' '),
-    project: f.global ? undefined : (root || undefined),
+    project: f.global ? null : (root || undefined),
     tags: [],
     source: 'claude:hallie',
     priority: f.priority || undefined,
@@ -368,8 +374,9 @@ t — bullet journal task manager
 
 } else if (/^\d+$/.test(cmd)) {
   const sub = rest[0];
-  if (sub === 'local' || sub === 'l') call('move', { id: Number(cmd), project: gitRoot() || undefined });
-  else if (sub === 'global' || sub === 'g') call('move', { id: Number(cmd), project: null });
+  if (sub === 'local' || sub === 'l') {
+    call('move', { id: Number(cmd), project: requireGitRoot(), toggle: false });
+  } else if (sub === 'global' || sub === 'g') call('move', { id: Number(cmd), toggle: false });
   else if (sub === 'block' || sub === 'blocks') call('block', { blocker: Number(cmd), blocked: Number(rest[1]) });
   else if (sub === 'unblock') call('unblock', { blocker: Number(cmd), blocked: Number(rest[1]) });
   else if (sub === 'notes' || sub === 'n') call('notes', { id: Number(cmd) });
@@ -378,7 +385,7 @@ t — bullet journal task manager
 } else if (!KNOWN.has(cmd)) {
   // bare text = global add
   const f = parseFlags(args);
-  call('add', { body: f.rest.join(' '), tags: [], priority: f.priority || undefined });
+  call('add', { body: f.rest.join(' '), project: f.global ? null : undefined, tags: [], priority: f.priority || undefined });
 
 } else {
   console.error(`Command "${cmd}" recognized but not handled — this is a bug.`);

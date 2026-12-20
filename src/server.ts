@@ -10,7 +10,7 @@ import { fmt, enrichLines } from './fmt';
 
 const PORT = 5055;
 
-function registerTools(server: McpServer) {
+export function registerTools(server: McpServer) {
 
   // ── Wrap every tool handler with call logging ──────────────────────────
   function tool(name: string, desc: string, schema: Record<string, any>, handler: (args: any) => Promise<any>) {
@@ -49,14 +49,15 @@ function registerTools(server: McpServer) {
   tool('add', 'Add a task. @repo in body auto-scopes; @global forces global. Pass source: "claude" when Claude creates. needs: "@hallie" to flag.', {
     body: z.string(),
     date: z.string().optional(),
-    project: z.string().optional(),
+    project: z.string().nullable().optional(),
     tags: z.array(z.string()).optional(),
     source: z.string().optional(),
     needs: z.string().optional(),
     priority: z.enum(['A', 'B', 'C']).optional(),
   }, async ({ body, date, project, tags, source, needs, priority }) => {
-    const bodyProject = await db.resolveBodyProject(body);
-    const resolvedProject = project || (bodyProject === 'global' ? null : bodyProject);
+    // An explicit global request overrides both the current repo and @repo in the text.
+    const bodyProject = project === null ? 'global' : await db.resolveBodyProject(body);
+    const resolvedProject = bodyProject === 'global' ? null : project || bodyProject;
     const task = await db.add(body, { date, project: resolvedProject, tags, source, priority });
     rhizome.onAdd(task);
     await applyAttention(task, needs);
@@ -162,11 +163,14 @@ function registerTools(server: McpServer) {
     return { content: [{ type: 'text', text: fmt(task) }] };
   });
 
-  tool('move', 'Move task between global and local (toggles)', {
+  tool('move', 'Toggle scope, or set it explicitly with toggle=false (omit project for global)', {
     id: z.number(),
     project: z.string().optional(),
-  }, async ({ id, project }) => {
-    const task = await db.moveTask(id, project || null);
+    toggle: z.boolean().optional(),
+  }, async ({ id, project, toggle = true }) => {
+    const task = toggle
+      ? await db.moveTask(id, project || null)
+      : await db.setProject(id, project || null);
     if (!task) return { content: [{ type: 'text', text: `Task ${id} not found.` }] };
     rhizome.onMove(task);
     const bucket = task.project ? `local (${task.project.split('/').pop()})` : 'global';
@@ -706,4 +710,6 @@ async function main() {
   });
 }
 
-main().catch(err => { console.error(err); process.exit(1); });
+if (require.main === module) {
+  main().catch(err => { console.error(err); process.exit(1); });
+}
